@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build()
         launcher = LauncherWindowController(
             store: store,
-            onConnect: { [weak self] in self?.open($0) },
+            onConnect: { [weak self] in self?.open($0, engine: $1) },
             onClose: { [weak self] in if self?.games.isEmpty == true { NSApp.terminate(nil) } }
         )
         launcher.showWindow(nil)
@@ -72,8 +72,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.showWindow(nil)
     }
 
-    private func open(_ server: Server) {
+    private func open(_ server: Server, engine: Engine) {
         guard let url = normalizedURL(server.url) else { return }
+        switch engine {
+        case .safari: openInWebKit(server, url: url)
+        case .chrome: openInChromium(url)
+        }
+    }
+
+    /// Окно живёт в процессе браузера, поэтому лаунчер остаётся открытым для следующего подключения
+    private func openInChromium(_ url: URL) {
+        ChromiumLauncher.open(url) { [weak self] error in
+            guard let error else { return }
+            self?.info("Не удалось открыть в Chrome", error.localizedDescription)
+        }
+    }
+
+    private func openInWebKit(_ server: Server, url: URL) {
         let game = GameWindowController(server: server, url: url)
         game.onClose = { [weak self, weak game] in
             guard let self, let game else { return }

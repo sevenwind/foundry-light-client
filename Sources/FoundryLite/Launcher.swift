@@ -3,12 +3,14 @@ import AppKit
 /// Список серверов и быстрое подключение по ссылке. Нативный AppKit без веб-движка
 final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let store: ServerStore
-    private let onConnect: (Server) -> Void
+    private let onConnect: (Server, Engine) -> Void
     private let onClose: () -> Void
 
     private let nameField = NSTextField()
     private let urlField = NSTextField()
     private let table = NSTableView()
+    private let engineControl = NSSegmentedControl(labels: Engine.allCases.map(\.title),
+                                                   trackingMode: .selectOne, target: nil, action: nil)
     private let updateButton = NSButton(title: "Проверить обновления", target: nil, action: nil)
 
     func setUpdateButton(title: String, enabled: Bool = true) {
@@ -16,7 +18,7 @@ final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTa
         updateButton.isEnabled = enabled
     }
 
-    init(store: ServerStore, onConnect: @escaping (Server) -> Void, onClose: @escaping () -> Void) {
+    init(store: ServerStore, onConnect: @escaping (Server, Engine) -> Void, onClose: @escaping () -> Void) {
         self.store = store
         self.onConnect = onConnect
         self.onClose = onClose
@@ -64,9 +66,14 @@ final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTa
         spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         let connectButton = NSButton(title: "Подключиться", target: self, action: #selector(connect))
         connectButton.keyEquivalent = "\r"
+        engineControl.selectedSegment = Engine.allCases.firstIndex(of: Engine.saved) ?? 0
+        engineControl.target = self
+        engineControl.action = #selector(engineChanged)
+        engineControl.toolTip = "Safari — встроенное окно, Chrome — установленный Chromium-браузер в отдельном окне"
         let buttons = NSStackView(views: [
             NSButton(title: "Удалить", target: self, action: #selector(removeSelected)),
             spacer,
+            engineControl,
             NSButton(title: "Добавить", target: self, action: #selector(add)),
             NSButton(title: "Сохранить", target: self, action: #selector(save)),
             connectButton,
@@ -118,13 +125,17 @@ final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTa
     }
 
     @objc private func connect() {
-        if let server = currentServer() { onConnect(server) }
+        if let server = currentServer() { onConnect(server, selectedEngine) }
     }
 
     @objc private func connectSelected() {
         guard table.clickedRow >= 0 else { return }
-        onConnect(store.servers[table.clickedRow])
+        onConnect(store.servers[table.clickedRow], selectedEngine)
     }
+
+    private var selectedEngine: Engine { Engine.allCases[max(engineControl.selectedSegment, 0)] }
+
+    @objc private func engineChanged() { Engine.saved = selectedEngine }
 
     /// Обновляет выбранную строку; без выбора добавляет новую
     @objc private func save() {

@@ -41,5 +41,12 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>NSMicrophoneUsageDescription</key><string>Голосовая связь в игре Foundry</string>
 </dict></plist>
 PL
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# get-task-allow: Safari видит окно в меню «Разработка» и может открыть веб-инспектор
+ENT=$(mktemp).plist
+cat > "$ENT" <<EN
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>
+EN
+codesign --force --sign - --entitlements "$ENT" "$APP" >/dev/null 2>&1 || true
 echo "Готово: $PWD/$APP"

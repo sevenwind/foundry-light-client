@@ -25,6 +25,35 @@ final class GameWindowController: NSWindowController, NSWindowDelegate, WKNaviga
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         cfg.preferences.isFraudulentWebsiteWarningEnabled = false  // без сетевых проверок Safe Browsing
 
+        // WebKit рисует border-image из frame-elegant.svg (PF2e) тёмными крупными блоками;
+        // в других браузерах рамка почти невидима (opacity .25), поэтому её отключаем
+        let fixFrames = """
+        (() => {
+          const fix = el => {
+            if (getComputedStyle(el).borderImageSource.includes('frame-elegant'))
+              el.style.setProperty('border-image', 'none', 'important');
+          };
+          const fixTree = root => {
+            if (root.nodeType !== 1) return;
+            fix(root);
+            root.querySelectorAll('*').forEach(fix);
+          };
+          // элементы листа создаются динамически, поэтому следим за DOM и обрабатываем новые узлы пачкой
+          let pending = new Set(), timer = null;
+          new MutationObserver(muts => {
+            for (const m of muts) m.addedNodes.forEach(n => pending.add(n));
+            if (timer) return;
+            timer = setTimeout(() => {
+              const nodes = pending; pending = new Set(); timer = null;
+              nodes.forEach(fixTree);
+            }, 50);
+          }).observe(document.documentElement, { childList: true, subtree: true });
+          fixTree(document.body);
+        })();
+        """
+        cfg.userContentController.addUserScript(
+            WKUserScript(source: fixFrames, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+
         let dark = NSColor(white: 0.1, alpha: 1)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -39,6 +68,7 @@ final class GameWindowController: NSWindowController, NSWindowDelegate, WKNaviga
 
         webView = WKWebView(frame: .zero, configuration: cfg)
         webView.underPageBackgroundColor = dark
+        webView.isInspectable = true  // Safari → Разработка → Foundry Lite: отладка вёрстки
         webView.autoresizingMask = [.width, .height]
         win.contentView = webView
         let saved = UserDefaults.standard.double(forKey: zoomKey)
